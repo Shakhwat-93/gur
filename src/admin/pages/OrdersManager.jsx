@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   RotateCw,
   Package,
+  ChevronLeft,
   ChevronRight,
   ExternalLink,
   Printer,
@@ -56,6 +57,17 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
 
   // Manual Order Creation Modal state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+
+  // Pagination & Page Size state (default 50, selectable 20/30/50/100)
+  const [pageSize, setPageSize] = useState(() => {
+    try {
+      const saved = parseInt(localStorage.getItem('mg_orders_page_size'), 10);
+      return [20, 30, 50, 100].includes(saved) ? saved : 50;
+    } catch {
+      return 50;
+    }
+  });
+  const [currentPage, setCurrentPage] = useState(1);
 
   // BD Courier checks map by normalized phone
   const [courierChecks, setCourierChecks] = useState({});
@@ -316,6 +328,30 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
     return matchesSearch && matchesStatus;
   });
 
+  // Reset to page 1 when filters or pageSize change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusTab, pageSize]);
+
+  const handlePageSizeChange = (newSize) => {
+    const val = Number(newSize) || 50;
+    setPageSize(val);
+    try {
+      localStorage.setItem('mg_orders_page_size', String(val));
+    } catch {}
+  };
+
+  const totalFiltered = filteredOrders.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalFiltered);
+  const paginatedOrders = filteredOrders.slice(startIndex, endIndex);
+
+  const allCurrentPageSelected =
+    paginatedOrders.length > 0 &&
+    paginatedOrders.every((o) => selectedOrderIds.has(String(o.order_id || o.id)));
+
   // Checkbox selection & bulk print handlers
   const toggleSelectOrder = (id) => {
     setSelectedOrderIds((prev) => {
@@ -328,11 +364,33 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
   };
 
   const handleSelectAll = () => {
-    if (filteredOrders.length > 0 && selectedOrderIds.size === filteredOrders.length) {
-      setSelectedOrderIds(new Set());
+    if (allCurrentPageSelected) {
+      setSelectedOrderIds((prev) => {
+        const next = new Set(prev);
+        paginatedOrders.forEach((o) => next.delete(String(o.order_id || o.id)));
+        return next;
+      });
     } else {
-      setSelectedOrderIds(new Set(filteredOrders.map((o) => String(o.order_id || o.id))));
+      setSelectedOrderIds((prev) => {
+        const next = new Set(prev);
+        paginatedOrders.forEach((o) => next.add(String(o.order_id || o.id)));
+        return next;
+      });
     }
+  };
+
+  const getVisiblePageNumbers = () => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages = [1];
+    if (safePage > 3) pages.push('...');
+    const startP = Math.max(2, safePage - 1);
+    const endP = Math.min(totalPages - 1, safePage + 1);
+    for (let p = startP; p <= endP; p++) pages.push(p);
+    if (safePage < totalPages - 2) pages.push('...');
+    pages.push(totalPages);
+    return pages;
   };
 
   const handleClearSelection = () => {
@@ -582,7 +640,7 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
         ) : (
           <>
             {/* ============================================================ */}
-            {/* 1. DESKTOP & LAPTOP TABLE (>= 768px)                          */}
+            {/* 1. DESKTOP & LAPTOP TABLE (>= 1024px) — ZERO HORIZONTAL SCROLL */}
             {/* ============================================================ */}
             <div className="adm-table-wrap adm-desktop-table">
               <table className="adm-table">
@@ -592,16 +650,15 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
                       <input
                         type="checkbox"
                         className="adm-checkbox"
-                        checked={filteredOrders.length > 0 && selectedOrderIds.size === filteredOrders.length}
+                        checked={allCurrentPageSelected}
                         onChange={handleSelectAll}
-                        title={selectedOrderIds.size === filteredOrders.length ? 'Deselect All' : 'Select All'}
-                        aria-label="Select all orders"
+                        title={allCurrentPageSelected ? 'Deselect Page' : 'Select All on Page'}
+                        aria-label="Select all orders on this page"
                       />
                     </th>
-                    <th className="th-order-id">Order ID</th>
-                    <th className="th-date">Date</th>
+                    <th className="th-order-id">Order &amp; Date</th>
                     <th className="th-customer">Customer</th>
-                    <th className="th-courier">Courier Score</th>
+                    <th className="th-courier">Courier</th>
                     <th className="th-product">Product / Qty</th>
                     <th className="th-total">Total</th>
                     <th className="th-status">Status</th>
@@ -609,7 +666,7 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredOrders.map((rawOrd) => {
+                  {paginatedOrders.map((rawOrd) => {
                     const ord = enrichOrder(rawOrd);
                     const isSelected = selectedOrderIds.has(String(ord.order_id || ord.id));
                     const isPrinted = isOrderPrinted(ord.order_id || ord.id);
@@ -627,23 +684,22 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
                           />
                         </td>
 
-                        {/* Order ID, eShipFirst Consignment ID & Printed Indicator */}
+                        {/* Order ID, Date, eShipFirst Consignment ID & Printed Indicator */}
                         <td className="td-order-id">
                           <span className="adm-id-text">{ord.order_id}</span>
+                          <div className="adm-order-date-sub">
+                            {ord.created_at
+                              ? new Date(ord.created_at).toLocaleDateString('bn-BD', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric'
+                                })
+                              : 'N/A'}
+                          </div>
                           {ord.consignment_id && (
                             <div style={{ marginTop: '3px' }}>
                               <span
-                                style={{
-                                  display: 'inline-block',
-                                  fontFamily: 'monospace',
-                                  fontSize: '11px',
-                                  fontWeight: 800,
-                                  background: '#e0f2fe',
-                                  color: '#0369a1',
-                                  border: '1px solid #bae6fd',
-                                  padding: '1px 6px',
-                                  borderRadius: '4px'
-                                }}
+                                className="adm-cid-pill"
                                 title={`eShipFirst Consignment ID${ord.tracking_code ? ` · Tracking: ${ord.tracking_code}` : ''}`}
                               >
                                 CID #{ord.consignment_id}
@@ -657,17 +713,6 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
                               </span>
                             </div>
                           )}
-                        </td>
-
-                        {/* Date */}
-                        <td className="td-date">
-                          {ord.created_at
-                            ? new Date(ord.created_at).toLocaleDateString('bn-BD', {
-                                day: 'numeric',
-                                month: 'short',
-                                year: 'numeric'
-                              })
-                            : 'N/A'}
                         </td>
 
                         {/* Customer Info (Natural Multi-line Bengali) */}
@@ -696,7 +741,7 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
                         {/* Total COD Amount */}
                         <td className="td-total">
                           <div className="adm-total-amt">৳ {ord.total_price || ord.total || 0}</div>
-                          <div className="adm-cod-badge">Cash On Delivery</div>
+                          <div className="adm-cod-badge">COD</div>
                         </td>
 
                         {/* Status Dropdown */}
@@ -715,7 +760,7 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
                           </select>
                         </td>
 
-                        {/* Actions: Print Thermal Sticker, Copy, View, Delete */}
+                        {/* Actions: Compact Thermal Print, Copy, View, Delete */}
                         <td className="td-actions" style={{ textAlign: 'right' }}>
                           <div className="adm-actions-group">
                             <button
@@ -730,37 +775,38 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
 
                             <button
                               type="button"
-                              className="adm-btn adm-btn-sm adm-btn-copy"
+                              className="adm-btn adm-btn-sm adm-btn-icon adm-btn-copy"
                               onClick={() => copyOrderDetails(ord)}
                               title="Copy order details"
+                              aria-label="Copy order details"
                             >
                               {copiedOrderId === (ord.order_id || ord.id) ? (
                                 <Check size={13} color="#059669" />
                               ) : (
                                 <Copy size={13} />
                               )}
-                              <span>{copiedOrderId === (ord.order_id || ord.id) ? 'Copied' : 'Copy'}</span>
                             </button>
 
                             <button
                               type="button"
-                              className="adm-btn adm-btn-sm"
+                              className="adm-btn adm-btn-sm adm-btn-icon"
                               onClick={() => setSelectedOrder(ord)}
                               title="View order details"
+                              aria-label="View order details"
                             >
                               <Eye size={13} />
-                              <span>View</span>
                             </button>
 
                             <button
                               type="button"
-                              className="adm-btn adm-btn-sm adm-btn-danger"
+                              className="adm-btn adm-btn-sm adm-btn-icon adm-btn-danger"
                               onClick={() => {
                                 if (window.confirm('Are you sure you want to delete this order?')) {
                                   deleteOrder(ord.order_id);
                                 }
                               }}
                               title="Delete order"
+                              aria-label="Delete order"
                             >
                               <Trash2 size={13} />
                             </button>
@@ -774,10 +820,10 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
             </div>
 
             {/* ============================================================ */}
-            {/* 2. MOBILE ORDER CARDS (< 768px)                               */}
+            {/* 2. MOBILE & TABLET ORDER CARDS (<= 1023px)                    */}
             {/* ============================================================ */}
             <div className="adm-mobile-cards-list">
-              {filteredOrders.map((rawOrd) => {
+              {paginatedOrders.map((rawOrd) => {
                 const ord = enrichOrder(rawOrd);
                 const isSelected = selectedOrderIds.has(String(ord.order_id || ord.id));
                 const isPrinted = isOrderPrinted(ord.order_id || ord.id);
@@ -937,6 +983,73 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
                 );
               })}
             </div>
+            {/* ============================================================ */}
+            {/* 3. PAGINATION & PER-PAGE SIZE CONTROLS                        */}
+            {/* ============================================================ */}
+            <div className="adm-pagination-bar">
+              <div className="adm-pagination-info">
+                Showing <strong>{startIndex + 1}–{endIndex}</strong> of <strong>{totalFiltered}</strong> orders
+              </div>
+
+              <div className="adm-pagination-controls-wrap">
+                <div className="adm-page-size-picker">
+                  <span className="adm-page-size-label">Per page:</span>
+                  <div className="adm-page-size-pills">
+                    {[20, 30, 50, 100].map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        className={`adm-page-size-pill ${pageSize === sz ? 'active' : ''}`}
+                        onClick={() => handlePageSizeChange(sz)}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="adm-pagination-nav">
+                    <button
+                      type="button"
+                      className="adm-page-btn"
+                      disabled={safePage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      aria-label="Previous page"
+                    >
+                      <ChevronLeft size={15} />
+                    </button>
+
+                    {getVisiblePageNumbers().map((pg, idx) =>
+                      pg === '...' ? (
+                        <span key={`ellipsis-${idx}`} className="adm-page-ellipsis">
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={pg}
+                          type="button"
+                          className={`adm-page-btn ${safePage === pg ? 'active' : ''}`}
+                          onClick={() => setCurrentPage(pg)}
+                        >
+                          {pg}
+                        </button>
+                      )
+                    )}
+
+                    <button
+                      type="button"
+                      className="adm-page-btn"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      aria-label="Next page"
+                    >
+                      <ChevronRight size={15} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </>
         )}
       </div>
@@ -953,7 +1066,7 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
               className="adm-btn adm-btn-sm adm-bulk-select-all-btn"
               onClick={handleSelectAll}
             >
-              {selectedOrderIds.size === filteredOrders.length ? 'Deselect All' : `Select All (${filteredOrders.length})`}
+              {allCurrentPageSelected ? 'Deselect Page' : `Select Page (${paginatedOrders.length})`}
             </button>
             <button
               type="button"

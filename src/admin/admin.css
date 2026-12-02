@@ -403,7 +403,7 @@
 }
 
 /* ==========================================================================
-   5. DESKTOP & LAPTOP ORDERS DATA TABLE (>= 768px)
+   5. DESKTOP & LAPTOP ORDERS DATA TABLE (>= 1024px) — ZERO HORIZONTAL SCROLL
    ========================================================================== */
 .adm-orders-content-card {
   border-radius: var(--adm-radius);
@@ -411,88 +411,95 @@
   background: #ffffff;
   box-shadow: var(--adm-shadow);
   overflow: hidden;
+  width: 100%;
+  max-width: 100%;
 }
 
 .adm-table-wrap {
   width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-/* Custom sleek horizontal scrollbar for wide data tables */
-.adm-table-wrap::-webkit-scrollbar {
-  height: 8px;
-}
-
-.adm-table-wrap::-webkit-scrollbar-track {
-  background: #f1f5f9;
-  border-radius: 4px;
-}
-
-.adm-table-wrap::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-
-.adm-table-wrap::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  overflow-x: hidden;
 }
 
 .adm-table {
   width: 100%;
-  min-width: 990px; /* Guarantees table columns NEVER squash */
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .adm-table th {
   background: #fafbfb;
-  padding: 12px 14px;
+  padding: 11px 10px;
   font-weight: 700;
   color: var(--adm-text-subdued);
   border-bottom: 1px solid var(--adm-border);
-  font-size: 12.5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
 .adm-table td {
-  padding: 14px;
+  padding: 12px 10px;
   border-bottom: 1px solid var(--adm-border);
   vertical-align: middle;
   background: #ffffff;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .adm-table tr:hover td {
   background: #fcfcfd;
 }
 
-/* Content-Aware Column Sizing Rules */
+/* Balanced Percentage & Fixed Column Widths (Fits 1024px to 1920px+ with ZERO horizontal scroll) */
+.th-checkbox, .td-checkbox {
+  width: 38px !important;
+  text-align: center !important;
+  padding: 10px 4px !important;
+}
+
 .th-order-id, .td-order-id {
-  min-width: 140px;
+  width: 14%;
 }
 .adm-id-text {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: #0f766e;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-.th-date, .td-date {
-  min-width: 105px;
-  font-size: 12.5px;
-  color: var(--adm-text-subdued);
+.adm-order-date-sub {
+  font-size: 11px;
+  color: var(--adm-text-muted);
+  margin-top: 2px;
+}
+.adm-cid-pill {
+  display: inline-block;
+  font-family: monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+  padding: 1px 5px;
+  border-radius: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .th-customer, .td-customer {
-  min-width: 220px;
-  max-width: 320px;
+  width: 24%;
 }
 .adm-cust-name {
   font-weight: 700;
   color: #111827;
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.35;
 }
 .adm-cust-phone {
@@ -501,7 +508,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 3px;
+  margin-top: 2px;
 }
 .adm-cust-phone a {
   color: inherit;
@@ -513,68 +520,68 @@
   text-decoration: underline;
 }
 .adm-cust-address {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--adm-text-subdued);
-  line-height: 1.45;
-  margin-top: 4px;
-  word-break: normal;
+  line-height: 1.4;
+  margin-top: 3px;
+  word-break: break-word;
   overflow-wrap: break-word;
 }
 
 .th-courier, .td-courier {
-  min-width: 135px;
-  white-space: nowrap;
+  width: 11%;
 }
 
 .th-product, .td-product {
-  min-width: 190px;
-  max-width: 260px;
+  width: 20%;
 }
 .adm-pkg-name {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: #1f2937;
-  line-height: 1.4;
-  word-break: normal;
+  line-height: 1.35;
+  word-break: break-word;
   overflow-wrap: break-word;
 }
 .adm-pkg-qty {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--adm-text-muted);
   margin-top: 2px;
 }
 
 .th-total, .td-total {
-  min-width: 100px;
-  white-space: nowrap;
+  width: 8%;
 }
 .adm-total-amt {
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 800;
   color: #111827;
+  white-space: nowrap;
 }
 .adm-cod-badge {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--adm-success);
-  font-weight: 600;
+  font-weight: 700;
   margin-top: 2px;
 }
 
 .th-status, .td-status {
-  min-width: 145px;
+  width: 11%;
 }
 
 .adm-status-select {
-  font-size: 12px;
+  width: 100%;
+  max-width: 115px;
+  font-size: 11.5px;
   font-weight: 600;
-  padding: 6px 10px;
+  padding: 5px 6px;
   border-radius: 8px;
   border: 1px solid var(--adm-border);
   background-color: #ffffff;
   cursor: pointer;
   outline: none;
   transition: all 0.15s ease;
-  min-height: 34px;
+  min-height: 32px;
 }
 .adm-status-select.pending {
   background: #fef2f2;
@@ -608,13 +615,19 @@
 }
 
 .th-actions, .td-actions {
-  min-width: 155px;
+  width: 150px;
 }
 .adm-actions-group {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  white-space: nowrap;
+  justify-content: flex-end;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.adm-btn-icon {
+  padding: 6px 7px !important;
+  min-width: 30px;
+  justify-content: center;
 }
 
 .adm-btn-copy {
@@ -974,9 +987,9 @@
 
 .adm-card-actions-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 1px solid #f1f5f9;
 }
 
@@ -984,14 +997,132 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 8px 12px;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 6px;
   border-radius: 8px;
-  min-height: 42px; /* Touch target */
+  min-height: 40px; /* Touch target */
   cursor: pointer;
   white-space: nowrap;
+  min-width: 0;
+}
+
+/* ==========================================================================
+   PAGINATION & PER-PAGE CONTROLS
+   ========================================================================== */
+.adm-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--adm-border);
+  background: #fafbfc;
+}
+
+.adm-pagination-info {
+  font-size: 13px;
+  color: var(--adm-text-subdued);
+}
+
+.adm-pagination-controls-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.adm-page-size-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-page-size-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--adm-text-subdued);
+  white-space: nowrap;
+}
+
+.adm-page-size-pills {
+  display: inline-flex;
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid var(--adm-border);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.adm-page-size-pill {
+  border: none;
+  background: transparent;
+  color: var(--adm-text-subdued);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.adm-page-size-pill:hover {
+  background: #f1f5f9;
+  color: var(--adm-text);
+}
+
+.adm-page-size-pill.active {
+  background: var(--adm-primary);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(234, 88, 12, 0.25);
+}
+
+.adm-pagination-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.adm-page-btn {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border);
+  background: #ffffff;
+  color: var(--adm-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.adm-page-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: var(--adm-border-hover);
+}
+
+.adm-page-btn.active {
+  background: #111827;
+  color: #ffffff;
+  border-color: #111827;
+}
+
+.adm-page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.adm-page-ellipsis {
+  padding: 0 4px;
+  color: var(--adm-text-muted);
+  font-size: 13px;
 }
 
 .adm-card-btn.copy {
@@ -2091,6 +2222,25 @@ input:checked + .easy-slider:before {
   .adm-grid-3 {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  /* Switch Orders Table to Sleek 2-Column Responsive Cards on Tablets (<= 1023px) */
+  .adm-desktop-table {
+    display: none !important;
+  }
+
+  .adm-mobile-cards-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    padding: 14px;
+  }
+
+  .adm-order-card {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
 }
 
 /* Mobile Screens (<= 767px) */
@@ -2111,16 +2261,26 @@ input:checked + .easy-slider:before {
   }
 
   .easy-main-container {
-    padding: 6px 12px 36px;
+    padding: 6px 10px 36px;
   }
 
-  /* Toggle: Hide Desktop Table, Show Mobile Cards */
-  .adm-desktop-table {
-    display: none !important;
-  }
-
+  /* Single-column full-width cards on Mobile */
   .adm-mobile-cards-list {
     display: flex !important;
+    flex-direction: column;
+    gap: 12px;
+    padding: 10px;
+  }
+
+  .adm-pagination-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .adm-pagination-controls-wrap {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .easy-two-col,
@@ -2166,17 +2326,13 @@ input:checked + .easy-slider:before {
   }
 }
 
-/* Ultra Small Screens (<= 380px) */
-@media (max-width: 380px) {
+/* Small Mobile Screens (<= 460px) */
+@media (max-width: 460px) {
   .easy-admin-title {
     font-size: 19px;
   }
 
   .adm-card-actions-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .adm-card-btn.delete {
-    grid-column: span 2;
+    grid-template-columns: repeat(2, 1fr);
   }
 }
