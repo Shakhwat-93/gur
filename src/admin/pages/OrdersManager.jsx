@@ -155,15 +155,9 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
     }
   }, [focusOrderId, orders]);
 
-  // Auto-load courier intelligence if not cached yet when an order modal opens
+  // Reset transient fraud score when switching selectedOrder (never auto-call BD Courier API on modal open)
   useEffect(() => {
     setEshipFraudScore(null);
-    if (selectedOrder && selectedOrder.phone) {
-      const canonical = normalizeBdPhone(selectedOrder.phone);
-      if (!courierChecks[canonical] && checkingPhone !== selectedOrder.phone) {
-        handleTriggerCourierCheck(selectedOrder);
-      }
-    }
   }, [selectedOrder]);
 
   // Submit / retry parcel booking with eShipFirst
@@ -256,24 +250,39 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
     }
   };
 
-  // Trigger manual courier check for an order
-  const handleTriggerCourierCheck = async (ord, forceRefresh = true) => {
+  // Trigger manual courier check for a single order (uses stored DB cache unless forceRefresh === true)
+  const handleTriggerCourierCheck = async (ord, forceRefresh = false) => {
     if (!ord?.phone) return;
-    const phone = ord.phone;
-    setCheckingPhone(phone);
+    const canonical = normalizeBdPhone(ord.phone);
+    if (checkingPhone === canonical) return;
+    setCheckingPhone(canonical);
     try {
       const res = await fetch('/api/courier-check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: ord.phone,
+          phone: canonical,
           orderId: ord.order_id,
           forceRefresh
         })
       });
       const data = await res.json();
-      if (data.status === 'completed') {
-        showToast('Courier history loaded successfully');
+      if (data.status === 'completed' && data.data) {
+        setCourierChecks((prev) => ({
+          ...prev,
+          [canonical]: {
+            id: data.record_id || prev[canonical]?.id,
+            phone: canonical,
+            status: 'completed',
+            data: data.data,
+            completed_at: data.data.retrieved_at || new Date().toISOString()
+          }
+        }));
+        showToast(
+          data.source === 'cache'
+            ? 'Loaded saved courier ratio from database'
+            : 'Courier history checked & saved'
+        );
       } else if (data.status === 'disabled') {
         showToast('BD Courier integration is disabled in settings', 'error');
       } else {
@@ -403,10 +412,8 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
     setPrintModalOpen(true);
   };
 
-  const handleOrderCreated = (newOrder) => {
-    if (newOrder?.phone) {
-      handleTriggerCourierCheck(newOrder);
-    }
+  const handleOrderCreated = () => {
+    loadCourierChecks();
   };
 
   const handleOpenPrintFromCreate = (newOrder) => {
@@ -456,17 +463,17 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
           className="adm-btn adm-btn-sm adm-courier-probe-btn"
           onClick={(e) => {
             e.stopPropagation();
-            handleTriggerCourierCheck(ord);
+            handleTriggerCourierCheck(ord, false);
           }}
-          disabled={checkingPhone === ord.phone}
+          disabled={checkingPhone === norm}
           title="Check customer delivery history via BD Courier API"
         >
-          {checkingPhone === ord.phone ? (
+          {checkingPhone === norm ? (
             <RotateCw size={12} className="easy-spinning" />
           ) : (
             <ShieldCheck size={12} />
           )}
-          <span>{checkingPhone === ord.phone ? 'Checking...' : 'Check Courier'}</span>
+          <span>{checkingPhone === norm ? 'Checking...' : 'Check Courier'}</span>
         </button>
       );
     }
@@ -1341,11 +1348,16 @@ export default function OrdersManager({ focusOrderId = null, onClearFocusOrder =
               <div className="adm-modal-section" style={{ padding: 0, border: 'none', background: 'transparent' }}>
                 <CourierStatsCard
                   data={selectedCheck?.data}
-                  loading={checkingPhone === modalOrder.phone}
-                  status={selectedCheck?.status || (checkingPhone === modalOrder.phone ? 'loading' : 'unverified')}
+                  loading={checkingPhone === normalizeBdPhone(modalOrder.phone)}
+                  status={
+                    selectedCheck?.status ||
+                    (checkingPhone === normalizeBdPhone(modalOrder.phone) ? 'loading' : 'unverified')
+                  }
                   error={selectedCheck?.error}
                   retrievedAt={selectedCheck?.completed_at || selectedCheck?.created_at}
-                  onSync={() => handleTriggerCourierCheck(modalOrder)}
+                  onSync={() =>
+                    handleTriggerCourierCheck(modalOrder, selectedCheck?.status === 'completed')
+                  }
                   phone={modalOrder.phone}
                 />
               </div>

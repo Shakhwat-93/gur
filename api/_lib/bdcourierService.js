@@ -5,6 +5,7 @@ import { getFraudCheckScore } from './eshipfirstService.js';
 
 const BDCOURIER_API_URL = 'https://api.bdcourier.com/courier-check';
 const REQUEST_TIMEOUT_MS = 10000;
+const inFlightLookups = new Map();
 
 /**
  * Fallback helper: converts eShipFirst /fraud_check/score/{phone} response
@@ -390,7 +391,8 @@ function sanitizeCourierData(raw, canonicalPhone) {
 }
 
 /**
- * Execute or retrieve courier check with live refresh support
+ * Execute or retrieve courier check with permanent DB caching & in-flight deduplication.
+ * External API is NEVER called again for an already-completed phone unless forceRefresh === true.
  */
 export async function performCourierCheck({ phone, orderId = null, forceRefresh = false }) {
   const canonicalPhone = normalizeBdPhone(phone);
@@ -403,7 +405,20 @@ export async function performCourierCheck({ phone, orderId = null, forceRefresh 
     };
   }
 
-  // STEP 1: Check if a cache record already exists in Supabase
+  const dedupeKey = `${canonicalPhone}:${forceRefresh ? 'refresh' : 'cache'}`;
+  if (inFlightLookups.has(dedupeKey)) {
+    return inFlightLookups.get(dedupeKey);
+  }
+
+  const promise = executePerformCourierCheck({ canonicalPhone, orderId, forceRefresh }).finally(() => {
+    inFlightLookups.delete(dedupeKey);
+  });
+  inFlightLookups.set(dedupeKey, promise);
+  return promise;
+}
+
+async function executePerformCourierCheck({ canonicalPhone, orderId = null, forceRefresh = false }) {
+  // STEP 1: Check if a completed cache record already exists in Supabase
   const { data: existingRecord, error: fetchErr } = await supabaseAdmin
     .from('bdcourier_checks')
     .select('*')
@@ -414,21 +429,8 @@ export async function performCourierCheck({ phone, orderId = null, forceRefresh 
     console.error('[BDCourierService] Supabase fetch error:', fetchErr.message);
   }
 
-  // Check if existing cache record is fresh and uses current schema_version === 2
-  const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes live cache TTL
-  const retrievedTime = existingRecord?.data?.retrieved_at
-    ? new Date(existingRecord.data.retrieved_at).getTime()
-    : existingRecord?.completed_at
-    ? new Date(existingRecord.completed_at).getTime()
-    : 0;
-  const isCacheFresh =
-    !forceRefresh &&
-    existingRecord?.status === 'completed' &&
-    existingRecord?.data?.schema_version === 2 &&
-    retrievedTime > 0 &&
-    Date.now() - retrievedTime < CACHE_TTL_MS;
-
-  if (existingRecord && isCacheFresh) {
+  // Permanent DB cache hit: reuse stored result unless admin explicitly requested forceRefresh
+  if (!forceRefresh && existingRecord?.status === 'completed' && existingRecord?.data) {
     if (orderId && existingRecord.id) {
       await linkOrderToCourierCheck(orderId, existingRecord.id);
     }

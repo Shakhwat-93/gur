@@ -1,5 +1,4 @@
 import { processOrderSubmission } from './_lib/duplicateProtectionService.js';
-import { performCourierCheck, getSettings as getCourierSettings } from './_lib/bdcourierService.js';
 
 export default async function handler(req, res) {
   // CORS headers
@@ -21,22 +20,6 @@ export default async function handler(req, res) {
     if (result.isBlocked) {
       // 429 Too Many Requests with customer-friendly Bengali message
       return res.status(result.statusCode || 429).json(result.response);
-    }
-
-    const createdOrder = result.response.order;
-
-    // Asynchronously trigger BD Courier check ONLY if order succeeded and courier integration is active
-    if (createdOrder && !result.response.is_idempotent_replay) {
-      getCourierSettings().then((courierCfg) => {
-        if (courierCfg?.is_enabled && courierCfg?.has_key) {
-          performCourierCheck({
-            phone: createdOrder.phone,
-            orderId: createdOrder.order_id
-          }).catch((err) => {
-            console.warn('[Auto-Courier-Check background error]:', err.message);
-          });
-        }
-      }).catch(() => {});
     }
 
     return res.status(200).json(result.response);
