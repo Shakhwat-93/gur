@@ -7,13 +7,16 @@ import EasyPixelSetup from './pages/EasyPixelSetup';
 import EasyCourierSetup from './pages/EasyCourierSetup';
 import EasyStock from './pages/EasyStock';
 import OrdersManager from './pages/OrdersManager';
+import IncompleteOrders from './pages/IncompleteOrders';
 import CourierManagement from './pages/CourierManagement';
+import { getAdminAuthHeaders } from './authService';
 
 function resolveTabFromPath() {
   if (typeof window === 'undefined') return 'overview';
   const p = window.location.pathname.toLowerCase().replace(/\/+$/, '');
   if (p === '/admin/courier') return 'courier_management';
   if (p === '/admin/settings/courier' || p === '/admin/courier-settings') return 'courier';
+  if (p === '/admin/incomplete-orders') return 'incomplete_orders';
   if (p === '/admin/orders') return 'orders';
   if (p === '/admin/stock') return 'stock';
   if (p === '/admin/pixel') return 'pixel';
@@ -23,6 +26,7 @@ function resolveTabFromPath() {
 const TAB_TO_PATH = {
   overview: '/admin',
   orders: '/admin/orders',
+  incomplete_orders: '/admin/incomplete-orders',
   courier_management: '/admin/courier',
   courier: '/admin/settings/courier',
   stock: '/admin/stock',
@@ -33,6 +37,7 @@ export default function AdminApp({ onNavigateStore }) {
   const [isAuthed, setIsAuthed] = useState(() => isAuthenticated());
   const [activeTab, setActiveTabState] = useState(() => resolveTabFromPath());
   const [focusOrderId, setFocusOrderId] = useState(null);
+  const [incompleteCount, setIncompleteCount] = useState(0);
 
   useEffect(() => {
     setIsAuthed(isAuthenticated());
@@ -42,6 +47,18 @@ export default function AdminApp({ onNavigateStore }) {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    if (!isAuthed) return;
+    fetch('/api/incomplete-orders', { headers: { ...getAdminAuthHeaders() } })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j?.success && Array.isArray(j.records)) {
+          setIncompleteCount(j.records.length);
+        }
+      })
+      .catch(() => {});
+  }, [isAuthed, activeTab]);
 
   const setActiveTab = useCallback((nextTab) => {
     setActiveTabState(nextTab);
@@ -82,6 +99,7 @@ export default function AdminApp({ onNavigateStore }) {
       setActiveTab={setActiveTab}
       onNavigateStore={onNavigateStore}
       onLogout={handleLogout}
+      incompleteCount={incompleteCount}
     >
       {activeTab === 'overview' && (
         <EasyOverview setActiveTab={setActiveTab} />
@@ -93,6 +111,10 @@ export default function AdminApp({ onNavigateStore }) {
           onClearFocusOrder={() => setFocusOrderId(null)}
           onOpenCourierDashboard={() => setActiveTab('courier_management')}
         />
+      )}
+
+      {activeTab === 'incomplete_orders' && (
+        <IncompleteOrders onCountChange={setIncompleteCount} />
       )}
 
       {activeTab === 'courier_management' && (

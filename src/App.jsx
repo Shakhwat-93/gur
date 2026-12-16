@@ -631,6 +631,8 @@ function OrderMemoSection({
   const sectionRef = useRef(null)
   const beginCheckoutRef = useRef(onBeginCheckout)
   beginCheckoutRef.current = onBeginCheckout
+  const orderSubmittedRef = useRef(false)
+  const draftIdRef = useRef('INC-' + Date.now().toString(36).toUpperCase())
 
   const kgOptions = orderOptions.filter((o) => !o.isCombo)
 
@@ -768,6 +770,107 @@ function OrderMemoSection({
     return () => io.disconnect()
   }, [])
 
+  // Helper to build incomplete checkout payload (only when valid 11-digit phone is entered)
+  const buildIncompletePayload = () => {
+    const normalizedPhone = normalizeBdPhone(form.phone)
+    if (!isValidBdPhone(normalizedPhone)) return null
+
+    const itemsPayload = looseEntries.map(({ opt, qty }) => ({
+      id: opt.id,
+      name: opt.label,
+      price: opt.price,
+      quantity: qty,
+      unit: opt.unit,
+      total: opt.price * qty
+    }))
+
+    if (hasFreeJholaBonus) {
+      itemsPayload.push({
+        id: 'free-jhola-500g',
+        name: FREE_BONUS_ITEM_NAME,
+        price: 0,
+        quantity: 1,
+        unit: 'প্যাক',
+        total: 0
+      })
+    }
+
+    const summaryParts = looseEntries.map(({ opt, qty }) => `${opt.label} (${toBn(qty)} ${opt.unit})`)
+    if (hasFreeJholaBonus) summaryParts.push(`🎁 ${FREE_BONUS_ITEM_NAME}`)
+    const formattedProductName = summaryParts.join(' + ') || 'খাঁটি খেজুরের গুড়'
+    const totalCount = looseKg || 1
+
+    return {
+      draft_id: draftIdRef.current,
+      name: form.name.trim(),
+      phone: normalizedPhone,
+      address: form.address.trim(),
+      package_id: looseEntries[0]?.opt.id || orderOptions[0]?.id || 'gur-gol-khuri',
+      product_name: formattedProductName,
+      package_name: formattedProductName,
+      quantity: totalCount,
+      unit: 'কেজি',
+      unit_price: totalCount > 0 ? Math.round(subtotal / totalCount) : subtotal,
+      subtotal,
+      delivery_charge: delivery,
+      total_price: total,
+      items: itemsPayload,
+      source: 'checkout_abandoned'
+    }
+  }
+
+  // Debounced incomplete order capture: ONLY fires after valid 11-digit BD phone is entered
+  useEffect(() => {
+    if (orderSubmittedRef.current || loading) return
+    const payload = buildIncompletePayload()
+    if (!payload) return
+
+    const timer = setTimeout(() => {
+      if (orderSubmittedRef.current) return
+      fetch('/api/incomplete-orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true
+      }).catch(() => {})
+    }, 850)
+
+    return () => clearTimeout(timer)
+  }, [form.phone, form.name, form.address, selected, loading])
+
+  // Immediate beacon capture if visitor closes/leaves tab right after entering 11-digit phone
+  useEffect(() => {
+    const flushIncompleteBeacon = () => {
+      if (orderSubmittedRef.current) return
+      const payload = buildIncompletePayload()
+      if (!payload) return
+      try {
+        if (navigator.sendBeacon) {
+          const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' })
+          navigator.sendBeacon('/api/incomplete-orders', blob)
+        } else {
+          fetch('/api/incomplete-orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            keepalive: true
+          }).catch(() => {})
+        }
+      } catch {}
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushIncompleteBeacon()
+    }
+
+    window.addEventListener('pagehide', flushIncompleteBeacon)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.removeEventListener('pagehide', flushIncompleteBeacon)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [form.phone, form.name, form.address, selected])
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setOrderErr('')
@@ -859,15 +962,20 @@ function OrderMemoSection({
     setLoading(false)
 
     if (result.success) {
+      orderSubmittedRef.current = true
       if (refreshAll) {
         try { refreshAll() } catch (err) { /* silent */ }
       }
       setForm({ name: '', phone: '', address: '' })
+      draftIdRef.current = 'INC-' + Date.now().toString(36).toUpperCase()
       if (onOrderSuccess) {
         onOrderSuccess(orderPayload)
       } else {
         setDone(true)
       }
+      setTimeout(() => {
+        orderSubmittedRef.current = false
+      }, 2000)
     } else {
       setOrderErr(result.error || 'অর্ডার করতে সমস্যা হয়েছে। দয়া করে আবার চেষ্টা করুন।')
     }

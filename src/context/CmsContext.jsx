@@ -147,12 +147,26 @@ export function CmsProvider({ children }) {
         .order('sort_order', { ascending: true });
       if (cData) setCategories(cData);
 
-      // 6. Orders
-      const { data: oData } = await supabase
-        .from('orders')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (oData) setOrders(oData);
+      // 6. Orders (paginated batch fetch to bypass PostgREST 1,000-row limit and load ALL real orders)
+      const allOrders = [];
+      const PAGE_SIZE = 1000;
+      let from = 0;
+      while (true) {
+        const { data: batch, error: ordErr } = await supabase
+          .from('orders')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .range(from, from + PAGE_SIZE - 1);
+        if (ordErr) {
+          console.warn('[CmsContext] Orders batch fetch error:', ordErr.message);
+          break;
+        }
+        if (!batch || batch.length === 0) break;
+        allOrders.push(...batch);
+        if (batch.length < PAGE_SIZE) break;
+        from += PAGE_SIZE;
+      }
+      setOrders(allOrders);
 
       // 7. Testimonials
       const { data: tmData } = await supabase

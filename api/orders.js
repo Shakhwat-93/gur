@@ -1,4 +1,5 @@
 import { processOrderSubmission } from './_lib/duplicateProtectionService.js';
+import { removeIncompleteOrder } from './_lib/incompleteOrdersService.js';
 
 export default async function handler(req, res) {
   // CORS headers
@@ -20,6 +21,14 @@ export default async function handler(req, res) {
     if (result.isBlocked) {
       // 429 Too Many Requests with customer-friendly Bengali message
       return res.status(result.statusCode || 429).json(result.response);
+    }
+
+    // Automatically remove matching incomplete order draft when real order is completed
+    const createdOrder = result.response?.order;
+    if (createdOrder?.phone) {
+      removeIncompleteOrder({ phone: createdOrder.phone }).catch((err) => {
+        console.warn('[IncompleteOrders cleanup notice]:', err.message);
+      });
     }
 
     return res.status(200).json(result.response);

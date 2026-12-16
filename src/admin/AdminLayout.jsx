@@ -12,12 +12,20 @@ import {
   Menu,
   X,
   Store,
-  ShieldCheck
+  ShieldCheck,
+  Clock
 } from 'lucide-react';
 import { useCms } from '../context/CmsContext';
 import './admin.css';
 
-export default function AdminLayout({ activeTab, setActiveTab, onNavigateStore, onLogout, children }) {
+export default function AdminLayout({
+  activeTab,
+  setActiveTab,
+  onNavigateStore,
+  onLogout,
+  incompleteCount = 0,
+  children
+}) {
   const { siteSettings, orders, fetchData, showToast } = useCms();
   const [refreshing, setRefreshing] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -39,6 +47,7 @@ export default function AdminLayout({ activeTab, setActiveTab, onNavigateStore, 
   const navItems = [
     { id: 'overview', label: 'Overview', icon: LayoutGrid },
     { id: 'orders', label: 'Orders', icon: ClipboardList, badge: pendingCount > 0 ? pendingCount : null },
+    { id: 'incomplete_orders', label: 'Incomplete Orders', icon: Clock, badge: incompleteCount > 0 ? incompleteCount : null },
     { id: 'courier_management', label: 'Courier Management', icon: Truck },
     { id: 'courier', label: 'Courier Settings', icon: ShieldCheck },
     { id: 'stock', label: 'Stock', icon: Package },
