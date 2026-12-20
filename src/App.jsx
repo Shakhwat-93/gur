@@ -963,9 +963,6 @@ function OrderMemoSection({
 
     if (result.success) {
       orderSubmittedRef.current = true
-      if (refreshAll) {
-        try { refreshAll() } catch (err) { /* silent */ }
-      }
       setForm({ name: '', phone: '', address: '' })
       draftIdRef.current = 'INC-' + Date.now().toString(36).toUpperCase()
       if (onOrderSuccess) {

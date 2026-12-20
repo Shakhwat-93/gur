@@ -54,6 +54,20 @@ export const DEFAULT_HOMEPAGE_SECTIONS = [
   { id: 'info', title: 'সেবনের নিয়ম ও তথ্য', sort_order: 10, is_enabled: true }
 ];
 
+function isAdminContext() {
+  if (typeof window === 'undefined') return false;
+  const isAdminRoute = window.location.pathname.toLowerCase().startsWith('/admin');
+  if (!isAdminRoute) return false;
+  try {
+    const raw = localStorage.getItem('mangogarden_admin_auth_v1');
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Boolean(parsed?.token && parsed?.expiresAt > Date.now());
+  } catch {
+    return false;
+  }
+}
+
 export function CmsProvider({ children }) {
   const [siteSettings, setSiteSettings] = useState(DEFAULT_SITE_SETTINGS);
   const [themeSettings, setThemeSettings] = useState(DEFAULT_THEME_SETTINGS);
@@ -147,26 +161,28 @@ export function CmsProvider({ children }) {
         .order('sort_order', { ascending: true });
       if (cData) setCategories(cData);
 
-      // 6. Orders (paginated batch fetch to bypass PostgREST 1,000-row limit and load ALL real orders)
-      const allOrders = [];
-      const PAGE_SIZE = 1000;
-      let from = 0;
-      while (true) {
-        const { data: batch, error: ordErr } = await supabase
-          .from('orders')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .range(from, from + PAGE_SIZE - 1);
-        if (ordErr) {
-          console.warn('[CmsContext] Orders batch fetch error:', ordErr.message);
-          break;
+      // 6. Orders — ONLY fetch for authenticated Admin sessions (prevents public storefront egress waste!)
+      if (isAdminContext()) {
+        const allOrders = [];
+        const PAGE_SIZE = 1000;
+        let from = 0;
+        while (true) {
+          const { data: batch, error: ordErr } = await supabase
+            .from('orders')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .range(from, from + PAGE_SIZE - 1);
+          if (ordErr) {
+            console.warn('[CmsContext] Orders batch fetch error:', ordErr.message);
+            break;
+          }
+          if (!batch || batch.length === 0) break;
+          allOrders.push(...batch);
+          if (batch.length < PAGE_SIZE) break;
+          from += PAGE_SIZE;
         }
-        if (!batch || batch.length === 0) break;
-        allOrders.push(...batch);
-        if (batch.length < PAGE_SIZE) break;
-        from += PAGE_SIZE;
+        setOrders(allOrders);
       }
-      setOrders(allOrders);
 
       // 7. Testimonials
       const { data: tmData } = await supabase
@@ -192,15 +208,31 @@ export function CmsProvider({ children }) {
   useEffect(() => {
     fetchData();
 
-    if (supabase) {
+    // Only subscribe to realtime order updates inside authenticated Admin sessions;
+    // update state in-place from payload to avoid re-downloading all orders on every event!
+    if (supabase && isAdminContext()) {
       const channel = supabase
         .channel('realtime_orders_channel')
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'orders' },
           (payload) => {
-            console.log('[Realtime] Orders table updated:', payload);
-            fetchData();
+            if (payload.eventType === 'INSERT' && payload.new) {
+              setOrders((prev) => [
+                payload.new,
+                ...prev.filter((o) => (o.order_id || o.id) !== (payload.new.order_id || payload.new.id))
+              ]);
+            } else if (payload.eventType === 'UPDATE' && payload.new) {
+              setOrders((prev) =>
+                prev.map((o) =>
+                  (o.order_id || o.id) === (payload.new.order_id || payload.new.id) ? payload.new : o
+                )
+              );
+            } else if (payload.eventType === 'DELETE' && payload.old) {
+              setOrders((prev) =>
+                prev.filter((o) => (o.order_id || o.id) !== (payload.old.order_id || payload.old.id))
+              );
+            }
           }
         )
         .subscribe();

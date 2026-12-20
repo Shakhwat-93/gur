@@ -10,6 +10,7 @@ import OrdersManager from './pages/OrdersManager';
 import IncompleteOrders from './pages/IncompleteOrders';
 import CourierManagement from './pages/CourierManagement';
 import { getAdminAuthHeaders } from './authService';
+import { useCms } from '../context/CmsContext';
 
 function resolveTabFromPath() {
   if (typeof window === 'undefined') return 'overview';
@@ -34,6 +35,7 @@ const TAB_TO_PATH = {
 };
 
 export default function AdminApp({ onNavigateStore }) {
+  const { refreshAll } = useCms();
   const [isAuthed, setIsAuthed] = useState(() => isAuthenticated());
   const [activeTab, setActiveTabState] = useState(() => resolveTabFromPath());
   const [focusOrderId, setFocusOrderId] = useState(null);
@@ -47,6 +49,13 @@ export default function AdminApp({ onNavigateStore }) {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  // Load orders right after admin login succeeds
+  useEffect(() => {
+    if (isAuthed && refreshAll) {
+      refreshAll();
+    }
+  }, [isAuthed]);
 
   useEffect(() => {
     if (!isAuthed) return;
